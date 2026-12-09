@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>iPhoneCam</title>
+<style>
+  :root { --tone: contrast(1.08) saturate(1.15) brightness(1.04) sepia(0.05) hue-rotate(-3deg); }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: #000; color: #fff; font-family: -apple-system, system-ui, sans-serif; overflow: hidden; }
+  #video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: var(--tone); }
+  #video.front { transform: scaleX(-1); }
+  #video.raw { filter: none; }
+  .bar { position: absolute; left: 0; right: 0; display: flex; align-items: center; justify-content: space-around; padding: 16px; }
+  .top { top: 0; padding-top: max(16px, env(safe-area-inset-top)); background: linear-gradient(#0008, transparent); }
+  .bottom { bottom: 0; padding-bottom: max(24px, env(safe-area-inset-bottom)); background: linear-gradient(transparent, #0009); }
+  button { border: 0; color: #fff; background: #ffffff26; border-radius: 20px; padding: 10px 16px; font-size: 14px; }
+  #shutter { width: 74px; height: 74px; border-radius: 50%; background: #fff; border: 5px solid #ffffff88; background-clip: padding-box; }
+  #shutter:active { transform: scale(.92); }
+  #toast { position: absolute; top: 80px; left: 50%; transform: translateX(-50%); background: #000a; padding: 8px 14px; border-radius: 14px; font-size: 13px; opacity: 0; transition: opacity .3s; }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<video id="video" autoplay playsinline muted></video>
+<div class="bar top">
+  <button id="toneBtn">Tone iPhone: ON</button>
+</div>
+<div id="toast"></div>
+<div class="bar bottom">
+  <span style="width:80px"></span>
+  <button id="shutter" aria-label="Ambil foto"></button>
+  <button id="flipBtn">Balik</button>
+</div>
+<canvas id="canvas" hidden></canvas>
+
+<script>
+const TONE = 'contrast(1.08) saturate(1.15) brightness(1.04) sepia(0.05) hue-rotate(-3deg)';
+const video = document.getElementById('video');
+const canvas = document.getElementById('canvas');
+const toast = document.getElementById('toast');
+let facing = 'environment', toneOn = true, stream = null;
+
+function say(msg) {
+  toast.textContent = msg; toast.classList.add('show');
+  setTimeout(() => toast.classList.remove('show'), 2200);
+}
+
+async function startCamera() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: facing, width: { ideal: 4032 }, height: { ideal: 3024 } },
+      audio: false
+    });
+    video.srcObject = stream;
+    video.classList.toggle('front', facing === 'user');
+  } catch (e) {
+    say('Kamera gagal dibuka: ' + e.message);
+  }
+}
+
+document.getElementById('flipBtn').onclick = () => {
+  facing = facing === 'environment' ? 'user' : 'environment';
+  startCamera();
+};
+
+document.getElementById('toneBtn').onclick = (e) => {
+  toneOn = !toneOn;
+  video.classList.toggle('raw', !toneOn);
+  e.target.textContent = 'Tone iPhone: ' + (toneOn ? 'ON' : 'OFF');
+};
+
+document.getElementById('shutter').onclick = async () => {
+  if (!video.videoWidth) return;
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  const ctx = canvas.getContext('2d');
+  ctx.filter = toneOn ? TONE : 'none';
+  ctx.drawImage(video, 0, 0);
+  const base64 = canvas.toDataURL('image/jpeg', 0.95).split(',')[1];
+  const name = 'IMG_' + Date.now() + '.jpg';
+  try {
+    const FS = window.Capacitor.Plugins.Filesystem;
+    await FS.writeFile({ path: 'iPhoneCam/' + name, data: base64, directory: 'DOCUMENTS', recursive: true });
+    say('Tersimpan: Documents/iPhoneCam/' + name);
+  } catch (e) {
+    say('Gagal menyimpan: ' + (e.message || e));
+  }
+};
+
+startCamera();
+</script>
+</body>
+</html>
